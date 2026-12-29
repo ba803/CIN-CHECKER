@@ -33,6 +33,26 @@ export function parseRawText(text, delimiterMode = 'auto') {
   );
 
   const maxCols = rows.reduce((max, r) => Math.max(max, r.length), 1);
+
+  // If multiple columns contain real CINs/LLPINs (e.g. "CIN1,CIN2" pasted on one line),
+  // flatten into one entry per row so every comma-separated code gets checked.
+  if (maxCols > 1 && (delimiterMode === 'auto' || delimiterMode === 'comma')) {
+    const colHasCode = new Set();
+    for (const row of rows) {
+      row.forEach((cell, colIdx) => {
+        if (cell && parseEntry(cell).parts !== null) {
+          colHasCode.add(colIdx);
+        }
+      });
+    }
+    if (colHasCode.size >= 2) {
+      const flattened = rows
+        .flatMap((row) => row.filter((cell) => cell !== ''))
+        .map((cell) => [cell]);
+      return { rows: flattened, emptyCount, maxCols: 1 };
+    }
+  }
+
   const normalized = rows.map((r) => {
     const copy = [...r];
     while (copy.length < maxCols) copy.push('');
