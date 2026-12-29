@@ -35,6 +35,7 @@ export default function ReviewStep({
 
   const [colsOpen, setColsOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [exportFormat, setExportFormat] = useState(null); // 'csv' | 'excel' | 'json' | 'tsv' | null
   const colsRef = useRef(null);
   const exportRef = useRef(null);
 
@@ -43,8 +44,15 @@ export default function ReviewStep({
       if (colsRef.current && !colsRef.current.contains(e.target)) setColsOpen(false);
       if (exportRef.current && !exportRef.current.contains(e.target)) setExportOpen(false);
     };
+    const handleKey = (e) => {
+      if (e.key === 'Escape') setExportFormat(null);
+    };
     document.addEventListener('click', handleClickOutside);
-    return () => document.removeEventListener('click', handleClickOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('click', handleClickOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
   }, []);
 
   const orderedVisibleCols = useMemo(
@@ -145,35 +153,72 @@ export default function ReviewStep({
     () =>
       entries
         .filter((row) => !getRowIssues(row).isBad)
-        .map((row, idx) => ({ ...row, index: idx + 1 })),
+        .map((row, idx) => ({ ...row, index: idx + 1, exportStatus: 'Valid' })),
     [entries]
   );
-  const invalidCount = entries.length - validEntries.length;
+  const invalidEntries = useMemo(
+    () =>
+      entries
+        .filter((row) => getRowIssues(row).isBad)
+        .map((row, idx) => ({ ...row, index: idx + 1, exportStatus: 'Invalid' })),
+    [entries]
+  );
+  const allEntriesWithStatus = useMemo(
+    () =>
+      entries.map((row) => ({
+        ...row,
+        exportStatus: getRowIssues(row).isBad ? 'Invalid' : 'Valid',
+      })),
+    [entries]
+  );
+  const invalidCount = invalidEntries.length;
+
+  const runFormatExport = (fmt, rows, opts) => {
+    if (fmt === 'csv') exportToCsv(rows, exportCols, opts);
+    else if (fmt === 'excel') exportToExcel(rows, exportCols, opts);
+    else if (fmt === 'json') exportToJson(rows, exportCols, opts);
+    else if (fmt === 'tsv') exportToTsv(rows, exportCols, opts);
+  };
 
   const handleExport = (fmt) => {
     setExportOpen(false);
-    if (validEntries.length === 0) {
-      showToast('No valid entries to export (all rows are invalid).', 'error');
+    if (entries.length === 0) {
+      showToast('No entries available to export.', 'error');
       return;
     }
+    setExportFormat(fmt);
+  };
 
-    const suffix =
-      invalidCount > 0
-        ? ` (${invalidCount} invalid excluded)`
-        : '';
+  const handleConfirmExport = (mode) => {
+    const fmt = exportFormat;
+    if (!fmt) return;
+    setExportFormat(null);
+    const label = fmt === 'excel' ? 'Excel' : fmt.toUpperCase();
 
-    if (fmt === 'csv') {
-      exportToCsv(validEntries, exportCols);
-      showToast(`Exported ${validEntries.length} valid entries as CSV${suffix}.`, 'success');
-    } else if (fmt === 'excel') {
-      exportToExcel(validEntries, exportCols);
-      showToast(`Exported ${validEntries.length} valid entries as Excel${suffix}.`, 'success');
-    } else if (fmt === 'json') {
-      exportToJson(validEntries, exportCols);
-      showToast(`Exported ${validEntries.length} valid entries as JSON${suffix}.`, 'success');
-    } else if (fmt === 'tsv') {
-      exportToTsv(validEntries, exportCols);
-      showToast(`Exported ${validEntries.length} valid entries as TSV${suffix}.`, 'success');
+    if (mode === 'valid') {
+      if (validEntries.length === 0) {
+        showToast('No valid entries to export.', 'error');
+        return;
+      }
+      runFormatExport(fmt, validEntries, { suffix: 'Valid' });
+      showToast(`Downloaded ${validEntries.length} valid entries as ${label}.`, 'success');
+    } else if (mode === 'all') {
+      runFormatExport(fmt, allEntriesWithStatus, { suffix: 'All', includeStatus: true });
+      showToast(`Downloaded all ${allEntriesWithStatus.length} entries as ${label} (with Status column).`, 'success');
+    } else if (mode === 'separate') {
+      if (validEntries.length > 0) {
+        runFormatExport(fmt, validEntries, { suffix: 'Valid' });
+      }
+      if (invalidEntries.length > 0) {
+        // Brief delay so browsers don't block the second simultaneous download
+        setTimeout(() => {
+          runFormatExport(fmt, invalidEntries, { suffix: 'Invalid' });
+        }, 250);
+      }
+      showToast(
+        `Downloaded separate ${label} files: ${validEntries.length} valid, ${invalidEntries.length} invalid.`,
+        'success'
+      );
     }
   };
 
@@ -498,7 +543,7 @@ export default function ReviewStep({
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" />
                 </svg>
-                Export valid ({validEntries.length})
+                Export as
                 <svg className="w-3.5 h-3.5 ml-0.5" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
                 </svg>
@@ -527,6 +572,95 @@ export default function ReviewStep({
           </div>
         </div>
       </div>
+
+      {/* Export Mode Modal */}
+      {exportFormat && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Choose download option"
+        >
+          <div
+            onClick={() => setExportFormat(null)}
+            className="absolute inset-0 bg-[#0F172A]/30"
+          />
+          <div className="relative w-full max-w-md bg-white border border-[#CBD5E1] rounded-xl shadow-xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-[#E2E8F0] flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-semibold text-[#0F172A]">
+                  Download as {exportFormat === 'excel' ? 'Excel (.xlsx)' : exportFormat.toUpperCase()}
+                </h3>
+                <p className="text-xs text-[#64748B] mt-0.5">
+                  Choose which entries to include in your download.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setExportFormat(null)}
+                aria-label="Close"
+                className="w-8 h-8 rounded-md border border-[#CBD5E1] flex items-center justify-center text-[#64748B] hover:text-[#0F172A] hover:bg-[#F8FAFC] cursor-pointer"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <div className="p-5 space-y-2.5">
+              <button
+                type="button"
+                disabled={validEntries.length === 0}
+                onClick={() => handleConfirmExport('valid')}
+                className="w-full text-left p-3.5 rounded-lg border border-[#86EFAC] bg-[#F0FDF4] hover:bg-[#DCFCE7] disabled:opacity-45 disabled:cursor-not-allowed transition cursor-pointer"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-semibold text-[#15803D]">Valid entries only</span>
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-white text-[#15803D] border border-[#86EFAC]">
+                    {validEntries.length} rows
+                  </span>
+                </div>
+                <p className="text-xs text-[#166534] mt-1">
+                  Single clean file with only valid CINs/LLPINs (invalid rows excluded).
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleConfirmExport('separate')}
+                className="w-full text-left p-3.5 rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] hover:bg-[#DBEAFE] transition cursor-pointer"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-semibold text-[#1D4ED8]">Separate files (Valid + Invalid)</span>
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-white text-[#1D4ED8] border border-[#BFDBFE]">
+                    2 files
+                  </span>
+                </div>
+                <p className="text-xs text-[#1E40AF] mt-1">
+                  Downloads <span className="font-medium">Valid ({validEntries.length})</span> and{' '}
+                  <span className="font-medium">Invalid ({invalidCount})</span> as two separate files.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleConfirmExport('all')}
+                className="w-full text-left p-3.5 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] transition cursor-pointer"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-semibold text-[#0F172A]">Full download (All entries)</span>
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-[#F1F5F9] text-[#334155] border border-[#CBD5E1]">
+                    {entries.length} rows
+                  </span>
+                </div>
+                <p className="text-xs text-[#64748B] mt-1">
+                  Single file containing all rows with a <span className="font-medium">Status</span> column (Valid / Invalid).
+                </p>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
