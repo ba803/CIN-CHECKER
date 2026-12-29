@@ -42,20 +42,21 @@ export function parseRawText(text, delimiterMode = 'auto') {
   return { rows: normalized, emptyCount, maxCols };
 }
 
+const SINGLE_COL_HEADER_RE = /^(cin|llpin|cin\s*\/?\s*llpin|llpin\s*\/?\s*cin|code|id|identifier|number|reg\.?\s*no\.?|registration\s*number|company\s*code|entity\s*id)$/i;
+
 export function detectColumnMappings(parsedRows, hasHeader) {
   if (!parsedRows || parsedRows.length === 0) return { 0: 'code' };
 
   const maxCols = parsedRows[0].length;
   const mappings = {};
+  const dataStart = hasHeader ? 1 : 0;
+  const sampleRows = parsedRows.slice(dataStart, dataStart + 50);
 
+  // First pass: map columns by header labels when available
   for (let i = 0; i < maxCols; i++) {
     const header = hasHeader ? (parsedRows[0][i] || '').toLowerCase() : '';
-    if (header.includes('cin') || header.includes('llpin') || header.includes('code') || i === 0) {
-      if (!Object.values(mappings).includes('code')) {
-        mappings[i] = 'code';
-      } else {
-        mappings[i] = 'ignore';
-      }
+    if (header.includes('cin') || header.includes('llpin') || header.includes('code')) {
+      mappings[i] = !Object.values(mappings).includes('code') ? 'code' : 'ignore';
     } else if (header.includes('name') || header.includes('company') || header.includes('entity')) {
       mappings[i] = 'name';
     } else if (header.includes('note') || header.includes('remark') || header.includes('comment')) {
@@ -65,8 +66,23 @@ export function detectColumnMappings(parsedRows, hasHeader) {
     }
   }
 
+  // Second pass: if no header named the code column (or multi-column without headers),
+  // scan actual cell values to find the column containing the most real CINs/LLPINs
   if (!Object.values(mappings).includes('code')) {
-    mappings[0] = 'code';
+    let bestCol = 0;
+    let bestHits = 0;
+    for (let i = 0; i < maxCols; i++) {
+      let hits = 0;
+      for (const row of sampleRows) {
+        const res = parseEntry(row[i] || '');
+        if (res.parts !== null) hits++;
+      }
+      if (hits > bestHits) {
+        bestHits = hits;
+        bestCol = i;
+      }
+    }
+    mappings[bestCol] = 'code';
   }
 
   return mappings;
@@ -74,9 +90,23 @@ export function detectColumnMappings(parsedRows, hasHeader) {
 
 export function autoDetectHeader(parsedRows) {
   if (!parsedRows || parsedRows.length <= 1) return false;
-  const firstRow = parsedRows[0].map((c) => c.toLowerCase());
-  const headerKeywords = ['cin', 'llpin', 'code', 'number', 'id', 'company', 'name', 'note', 'remark'];
-  return firstRow.some((cell) => headerKeywords.some((kw) => cell.includes(kw)));
+  const firstRow = parsedRows[0].map((c) => String(c ?? '').trim());
+  const firstCell = firstRow[0] || '';
+
+  // Never treat a row containing a real CIN or LLPIN as a header
+  if (firstRow.some((cell) => cell && parseEntry(cell).parts !== null)) {
+    return false;
+  }
+
+  if (firstRow.length === 1) {
+    return SINGLE_COL_HEADER_RE.test(firstCell);
+  }
+
+  const headerKeywords = ['cin', 'llpin', 'code', 'company', 'name', 'note', 'remark', 'entity'];
+  return firstRow.some((cell) => {
+    const low = cell.toLowerCase();
+    return SINGLE_COL_HEADER_RE.test(cell) || headerKeywords.some((kw) => low.includes(kw));
+  });
 }
 
 export function buildEntriesDataset(parsedRows, hasHeader, columnMappings) {

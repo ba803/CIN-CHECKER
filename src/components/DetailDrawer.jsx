@@ -128,9 +128,24 @@ export default function DetailDrawer({ row, onClose, showToast }) {
               </div>
             </div>
           )}
+          <p className="text-[11px] text-[#64748B] bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg px-3 py-2">
+            Decoded from official MCA numbering structure locally in your browser. Live master data (company name, active status, directors) requires querying MCA directly.
+          </p>
         </div>
 
-        <div className="px-5 py-3.5 bg-[#F8FAFC] border-t border-[#CBD5E1] flex justify-end">
+        <div className="px-5 py-3.5 bg-[#F8FAFC] border-t border-[#CBD5E1] flex items-center justify-between gap-2">
+          {row.parts ? (
+            <a
+              href="https://www.mca.gov.in/content/mca/global/en/mca/master-data/MDS.html"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3 py-1.5 text-xs font-medium rounded-md border border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8] hover:bg-[#DBEAFE] transition"
+            >
+              Verify on MCA Portal &rarr;
+            </a>
+          ) : (
+            <span />
+          )}
           <button
             type="button"
             onClick={async () => {

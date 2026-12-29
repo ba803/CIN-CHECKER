@@ -1,10 +1,12 @@
 export const STATE_CODES = {
-  MH: 'Maharashtra', KA: 'Karnataka', TN: 'Tamil Nadu', DL: 'Delhi',
+  MH: 'Maharashtra', MR: 'Maharashtra (Mumbai-II)', ME: 'Maharashtra (Nagpur)',
+  KA: 'Karnataka', TN: 'Tamil Nadu', DL: 'Delhi', DC: 'Delhi (Delhi-II)',
   GJ: 'Gujarat', TS: 'Telangana', TG: 'Telangana', WB: 'West Bengal',
-  UP: 'Uttar Pradesh', HR: 'Haryana', RJ: 'Rajasthan', KL: 'Kerala',
+  UP: 'Uttar Pradesh', UW: 'Uttar Pradesh (Noida)', HR: 'Haryana', RJ: 'Rajasthan', KL: 'Kerala',
   AP: 'Andhra Pradesh', MP: 'Madhya Pradesh', PB: 'Punjab', CH: 'Chandigarh',
   BR: 'Bihar', OR: 'Odisha', OD: 'Odisha', JH: 'Jharkhand', AS: 'Assam',
-  UK: 'Uttarakhand', UA: 'Uttarakhand', GA: 'Goa', CG: 'Chhattisgarh',
+  UT: 'Uttarakhand', UR: 'Uttarakhand', UK: 'Uttarakhand', UA: 'Uttarakhand',
+  GA: 'Goa', CT: 'Chhattisgarh', CG: 'Chhattisgarh',
   HP: 'Himachal Pradesh', JK: 'Jammu & Kashmir', PY: 'Puducherry',
   TR: 'Tripura', MN: 'Manipur', ML: 'Meghalaya', NL: 'Nagaland',
   AR: 'Arunachal Pradesh', MZ: 'Mizoram', SK: 'Sikkim', AN: 'Andaman & Nicobar',
@@ -14,14 +16,16 @@ export const STATE_CODES = {
 export const COMPANY_CLASSES = {
   PTC: 'Private Limited',
   PLC: 'Public Limited',
-  FTC: 'Foreign Company',
+  FTC: 'Foreign Company Subsidiary',
   OPC: 'One Person Company',
   GOI: 'Government of India',
   SGC: 'State Govt. Company',
   NPL: 'Section 8 / Not for Profit',
-  GAP: 'Guarantee & Association',
-  ULT: 'Unlimited Company',
-  FLC: 'Financial Institution',
+  GAP: 'Guarantee & Association (Public)',
+  GAT: 'Guarantee & Association (Private)',
+  ULT: 'Unlimited Company (Private)',
+  ULL: 'Unlimited Company (Public)',
+  FLC: 'Financial Lease Company (Public)',
 };
 
 export const COLUMN_DEFS = [
