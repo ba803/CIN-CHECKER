@@ -1,6 +1,34 @@
 import Papa from 'papaparse';
 import { parseEntry } from './cinParser.js';
 
+function expandSpaceSeparatedLines(lines) {
+  const expanded = [];
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+
+    // Skip single-token lines or lines that form one valid CIN/LLPIN when spaces are removed
+    const tokens = trimmed.split(/\s+/);
+    if (tokens.length < 2 || parseEntry(trimmed).parts !== null) {
+      expanded.push(trimmed);
+      continue;
+    }
+
+    const validCount = tokens.filter((t) => parseEntry(t).parts !== null).length;
+    const allCodeLike = tokens.every((t) => /^[A-Za-z0-9-]+$/.test(t));
+    const othersLookLikeCodes = tokens.every(
+      (t) => parseEntry(t).parts !== null || (/^[A-Za-z0-9-]+$/.test(t) && /[\d-]/.test(t))
+    );
+
+    if (validCount >= 2 || (validCount >= 1 && allCodeLike && othersLookLikeCodes)) {
+      expanded.push(...tokens);
+    } else {
+      expanded.push(trimmed);
+    }
+  }
+  return expanded;
+}
+
 export function parseRawText(text, delimiterMode = 'auto') {
   const rawLines = String(text ?? '')
     .replace(/\r\n/g, '\n')
@@ -8,14 +36,21 @@ export function parseRawText(text, delimiterMode = 'auto') {
     .split('\n');
 
   const emptyCount = rawLines.filter((l) => l.trim() === '').length;
-  const nonEmptyText = rawLines.filter((l) => l.trim() !== '').join('\n');
+  const nonEmptyLines = rawLines.filter((l) => l.trim() !== '');
+  const nonEmptyText = nonEmptyLines.join('\n');
 
   if (!nonEmptyText) {
     return { rows: [], emptyCount, maxCols: 1 };
   }
 
   if (delimiterMode === 'newline') {
-    const rows = nonEmptyText.split('\n').map((line) => [line.trim()]);
+    const rows = nonEmptyLines.map((line) => [line.trim()]);
+    return { rows, emptyCount, maxCols: 1 };
+  }
+
+  // If lines have no commas or tabs, check for space-separated CINs/LLPINs on a line
+  if (delimiterMode === 'auto' && !nonEmptyLines.some((l) => l.includes(',') || l.includes('\t'))) {
+    const rows = expandSpaceSeparatedLines(nonEmptyLines).map((item) => [item]);
     return { rows, emptyCount, maxCols: 1 };
   }
 

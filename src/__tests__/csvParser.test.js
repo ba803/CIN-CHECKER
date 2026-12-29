@@ -42,4 +42,22 @@ describe('csvParser', () => {
     expect(table.maxCols).toBe(2);
     expect(table.rows.length).toBe(2);
   });
+
+  it('splits space-separated CINs/LLPINs while keeping a single spaced CIN together', () => {
+    const twoCins = parseRawText('L22210MH1995PLC084781 L32102KA1945PLC020800');
+    expect(twoCins.rows).toEqual([
+      ['L22210MH1995PLC084781'],
+      ['L32102KA1945PLC020800'],
+    ]);
+
+    const mixed = parseRawText('L22210MH1995PLC084781   AAB-1234   INVALID123');
+    expect(mixed.rows).toEqual([
+      ['L22210MH1995PLC084781'],
+      ['AAB-1234'],
+      ['INVALID123'],
+    ]);
+
+    const singleSpaced = parseRawText('L22210 MH 1995 PLC 084781');
+    expect(singleSpaced.rows).toEqual([['L22210 MH 1995 PLC 084781']]);
+  });
 });
