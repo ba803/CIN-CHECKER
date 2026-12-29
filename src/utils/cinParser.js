@@ -88,3 +88,34 @@ export function parseEntry(rawCode, refName = '', refNote = '') {
     refNote: normalizeNull(refNote),
   };
 }
+
+export function getRowIssues(row) {
+  const issues = {
+    isBad: false,
+    badCode: false,
+    badState: false,
+    badClass: false,
+    badYear: false,
+  };
+
+  if (!row?.parts) {
+    issues.isBad = true;
+    issues.badCode = true;
+    return issues;
+  }
+
+  if (row.parts.kind === 'CIN') {
+    const yearNum = Number(row.parts.yearStr);
+    const currentYear = new Date().getFullYear();
+    if (row.parts.stateName === 'null') issues.badState = true;
+    if (row.parts.className === 'null') issues.badClass = true;
+    if (!Number.isInteger(yearNum) || yearNum < 1850 || yearNum > currentYear) issues.badYear = true;
+    if (row.parts.regNo === '000000') issues.badCode = true;
+    issues.isBad = issues.badCode || issues.badState || issues.badClass || issues.badYear;
+  } else if (row.parts.kind === 'LLPIN' && row.parts.digits === '0000') {
+    issues.isBad = true;
+    issues.badCode = true;
+  }
+
+  return issues;
+}

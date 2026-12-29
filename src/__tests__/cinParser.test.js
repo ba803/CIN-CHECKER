@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeNull, parseEntry } from '../utils/cinParser.js';
+import { getRowIssues, normalizeNull, parseEntry } from '../utils/cinParser.js';
 
 describe('normalizeNull', () => {
   it('converts empty, dash, N/A, and null strings to "null"', () => {
@@ -76,5 +76,22 @@ describe('parseEntry', () => {
     expect(res.displayCode).toBe('null');
     expect(res.entityType).toBe('null');
     expect(res.parts).toBeNull();
+  });
+});
+
+describe('getRowIssues', () => {
+  it('marks valid CIN and LLPIN as not bad', () => {
+    expect(getRowIssues(parseEntry('L17110MH1973PLC019786')).isBad).toBe(false);
+    expect(getRowIssues(parseEntry('AAB-1234')).isBad).toBe(false);
+  });
+
+  it('flags invalid codes, unknown state, unknown class, bad year, and zero serial', () => {
+    expect(getRowIssues(parseEntry('INVALID123')).isBad).toBe(true);
+    expect(getRowIssues(parseEntry('')).isBad).toBe(true);
+    expect(getRowIssues(parseEntry('L99999XX2025PLC000001'))).toMatchObject({ isBad: true, badState: true });
+    expect(getRowIssues(parseEntry('U72900KA2021XYZ148520'))).toMatchObject({ isBad: true, badClass: true });
+    expect(getRowIssues(parseEntry('U72900KA2099PTC148520'))).toMatchObject({ isBad: true, badYear: true });
+    expect(getRowIssues(parseEntry('U72900KA2021PTC000000'))).toMatchObject({ isBad: true, badCode: true });
+    expect(getRowIssues(parseEntry('AAB-0000'))).toMatchObject({ isBad: true, badCode: true });
   });
 });

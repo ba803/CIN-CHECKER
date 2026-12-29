@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { COLUMN_DEFS } from '../constants/rocCodes.js';
-import { normalizeNull, parseEntry } from '../utils/cinParser.js';
+import { getRowIssues, normalizeNull, parseEntry } from '../utils/cinParser.js';
 import {
   copyTableToClipboard,
   exportToCsv,
@@ -8,37 +8,6 @@ import {
   exportToJson,
   exportToTsv,
 } from '../utils/exporters.js';
-
-function getRowIssues(row) {
-  const issues = {
-    isBad: false,
-    badCode: false,
-    badState: false,
-    badClass: false,
-    badYear: false,
-  };
-
-  if (!row?.parts) {
-    issues.isBad = true;
-    issues.badCode = true;
-    return issues;
-  }
-
-  if (row.parts.kind === 'CIN') {
-    const yearNum = Number(row.parts.yearStr);
-    const currentYear = new Date().getFullYear();
-    if (row.parts.stateName === 'null') issues.badState = true;
-    if (row.parts.className === 'null') issues.badClass = true;
-    if (!Number.isInteger(yearNum) || yearNum < 1850 || yearNum > currentYear) issues.badYear = true;
-    if (row.parts.regNo === '000000') issues.badCode = true;
-    issues.isBad = issues.badCode || issues.badState || issues.badClass || issues.badYear;
-  } else if (row.parts.kind === 'LLPIN' && row.parts.digits === '0000') {
-    issues.isBad = true;
-    issues.badCode = true;
-  }
-
-  return issues;
-}
 
 export default function ReviewStep({
   entries,
@@ -172,20 +141,39 @@ export default function ReviewStep({
     setEditingCell(null);
   };
 
+  const validEntries = useMemo(
+    () =>
+      entries
+        .filter((row) => !getRowIssues(row).isBad)
+        .map((row, idx) => ({ ...row, index: idx + 1 })),
+    [entries]
+  );
+  const invalidCount = entries.length - validEntries.length;
+
   const handleExport = (fmt) => {
     setExportOpen(false);
+    if (validEntries.length === 0) {
+      showToast('No valid entries to export (all rows are invalid).', 'error');
+      return;
+    }
+
+    const suffix =
+      invalidCount > 0
+        ? ` (${invalidCount} invalid excluded)`
+        : '';
+
     if (fmt === 'csv') {
-      exportToCsv(entries, exportCols);
-      showToast('CSV report downloaded successfully.', 'success');
+      exportToCsv(validEntries, exportCols);
+      showToast(`Exported ${validEntries.length} valid entries as CSV${suffix}.`, 'success');
     } else if (fmt === 'excel') {
-      exportToExcel(entries, exportCols);
-      showToast('Excel (.xlsx) report downloaded successfully.', 'success');
+      exportToExcel(validEntries, exportCols);
+      showToast(`Exported ${validEntries.length} valid entries as Excel${suffix}.`, 'success');
     } else if (fmt === 'json') {
-      exportToJson(entries, exportCols);
-      showToast('JSON report downloaded successfully.', 'success');
+      exportToJson(validEntries, exportCols);
+      showToast(`Exported ${validEntries.length} valid entries as JSON${suffix}.`, 'success');
     } else if (fmt === 'tsv') {
-      exportToTsv(entries, exportCols);
-      showToast('TSV report downloaded successfully.', 'success');
+      exportToTsv(validEntries, exportCols);
+      showToast(`Exported ${validEntries.length} valid entries as TSV${suffix}.`, 'success');
     }
   };
 
@@ -483,15 +471,22 @@ export default function ReviewStep({
             <button
               type="button"
               onClick={async () => {
-                await copyTableToClipboard(entries, exportCols);
-                showToast('Table copied to clipboard!', 'success');
+                if (validEntries.length === 0) {
+                  showToast('No valid entries to copy (all rows are invalid).', 'error');
+                  return;
+                }
+                await copyTableToClipboard(validEntries, exportCols);
+                showToast(
+                  `Copied ${validEntries.length} valid entries${invalidCount > 0 ? ` (${invalidCount} invalid excluded)` : ''}!`,
+                  'success'
+                );
               }}
               className="px-3.5 py-2 text-sm font-medium rounded-md border border-[#CBD5E1] bg-white text-[#0F172A] hover:bg-[#F1F5F9] transition inline-flex items-center gap-1.5 cursor-pointer"
             >
               <svg className="w-4 h-4 text-[#475569]" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
               </svg>
-              Copy Table
+              Copy Valid
             </button>
 
             <div className="relative" ref={exportRef}>
@@ -503,7 +498,7 @@ export default function ReviewStep({
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" />
                 </svg>
-                Export as
+                Export valid ({validEntries.length})
                 <svg className="w-3.5 h-3.5 ml-0.5" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
                 </svg>
