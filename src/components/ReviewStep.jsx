@@ -9,6 +9,37 @@ import {
   exportToTsv,
 } from '../utils/exporters.js';
 
+function getRowIssues(row) {
+  const issues = {
+    isBad: false,
+    badCode: false,
+    badState: false,
+    badClass: false,
+    badYear: false,
+  };
+
+  if (!row?.parts) {
+    issues.isBad = true;
+    issues.badCode = true;
+    return issues;
+  }
+
+  if (row.parts.kind === 'CIN') {
+    const yearNum = Number(row.parts.yearStr);
+    const currentYear = new Date().getFullYear();
+    if (row.parts.stateName === 'null') issues.badState = true;
+    if (row.parts.className === 'null') issues.badClass = true;
+    if (!Number.isInteger(yearNum) || yearNum < 1850 || yearNum > currentYear) issues.badYear = true;
+    if (row.parts.regNo === '000000') issues.badCode = true;
+    issues.isBad = issues.badCode || issues.badState || issues.badClass || issues.badYear;
+  } else if (row.parts.kind === 'LLPIN' && row.parts.digits === '0000') {
+    issues.isBad = true;
+    issues.badCode = true;
+  }
+
+  return issues;
+}
+
 export default function ReviewStep({
   entries,
   setEntries,
@@ -318,12 +349,22 @@ export default function ReviewStep({
                   </td>
                 </tr>
               ) : (
-                pageRows.map((row) => (
-                  <tr key={row.index} className="hover:bg-[#F8FAFC] transition">
+                pageRows.map((row) => {
+                  const issues = getRowIssues(row);
+                  const rowCls = issues.isBad
+                    ? 'bg-[#FEF2F2] hover:bg-[#FEE2E2]/80 transition'
+                    : 'hover:bg-[#F8FAFC] transition';
+
+                  return (
+                  <tr key={row.index} className={rowCls}>
                     <td
                       onClick={() => onInspectRow(row)}
-                      title="View structural breakdown"
-                      className="px-3.5 py-2.5 border-r border-[#E2E8F0] text-center text-xs font-medium text-[#1D4ED8] hover:underline cursor-pointer"
+                      title={issues.isBad ? 'Invalid entry — view structural breakdown' : 'View structural breakdown'}
+                      className={`px-3.5 py-2.5 border-r border-[#E2E8F0] text-center text-xs font-medium hover:underline cursor-pointer ${
+                        issues.isBad
+                          ? 'text-[#B91C1C] border-l-3 border-l-[#DC2626]'
+                          : 'text-[#1D4ED8]'
+                      }`}
                     >
                       {row.index}
                     </td>
@@ -332,6 +373,11 @@ export default function ReviewStep({
                       const isEditing =
                         editingCell?.rowIndex === row.index && editingCell?.field === def.key;
                       const val = normalizeNull(row[def.key]);
+                      const isBadCell =
+                        (def.key === 'displayCode' && issues.badCode) ||
+                        (def.key === 'state' && issues.badState) ||
+                        (def.key === 'classification' && issues.badClass) ||
+                        (def.key === 'incorpYear' && issues.badYear);
 
                       return (
                         <td
@@ -340,7 +386,9 @@ export default function ReviewStep({
                           title="Click to edit"
                           className={`px-3.5 py-2.5 ${isLast ? '' : 'border-r border-[#E2E8F0]'} ${
                             def.isCode ? 'code-font font-medium' : ''
-                          } text-xs whitespace-nowrap cursor-text hover:bg-[#EFF6FF]/60`}
+                          } text-xs whitespace-nowrap cursor-text ${
+                            issues.isBad ? 'hover:bg-[#FECACA]/50' : 'hover:bg-[#EFF6FF]/60'
+                          }`}
                         >
                           {isEditing ? (
                             <input
@@ -364,15 +412,30 @@ export default function ReviewStep({
                               }`}
                             />
                           ) : val === 'null' ? (
-                            <span className="italic text-[#94A3B8]">null</span>
+                            <span className={`italic ${issues.isBad ? 'text-[#DC2626]/70' : 'text-[#94A3B8]'}`}>
+                              null
+                            </span>
                           ) : (
-                            <span className={def.isCode ? 'text-[#0F172A]' : 'text-[#334155]'}>{val}</span>
+                            <span
+                              className={
+                                isBadCell
+                                  ? 'text-[#B91C1C] font-semibold'
+                                  : issues.isBad
+                                  ? 'text-[#991B1B]'
+                                  : def.isCode
+                                  ? 'text-[#0F172A]'
+                                  : 'text-[#334155]'
+                              }
+                            >
+                              {val}
+                            </span>
                           )}
                         </td>
                       );
                     })}
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
